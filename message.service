@@ -1,0 +1,19 @@
+[Unit]
+Description=Message Spring Boot (RabbitMQ + EVO Auth)
+After=network.target rabbitmq-server.service
+Wants=rabbitmq-server.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/message
+Environment=JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+Environment=RABBITMQ_HOST=127.0.0.1
+ExecStart=/usr/bin/java -jar /opt/message/message.jar
+Restart=always
+RestartSec=5
+StandardOutput=append:/opt/message/logs/app.log
+StandardError=append:/opt/message/logs/error.log
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,65 @@
+spring:
+  application:
+    name: message
+  rabbitmq:
+    host: ${RABBITMQ_HOST:47.92.80.247}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:aqadmin}
+    password: ${RABBITMQ_PASSWORD}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    connection-timeout: 15000
+    listener:
+      simple:
+        acknowledge-mode: auto
+        concurrency: 1
+        max-concurrency: 3
+        retry:
+          enabled: true
+          initial-interval: 1000
+          max-attempts: 3
+          multiplier: 1.5
+    template:
+      retry:
+        enabled: true
+        initial-interval: 1000
+        max-attempts: 3
+
+server:
+  port: ${SERVER_PORT:8090}
+
+app:
+  rabbitmq:
+    exchange: bankand.exchange
+    queue: bankand.queue
+    routing-key: bankand.routing
+    evo:
+      exchange: evo.event.exchange
+      alarm-queue: evo.alarm.queue
+      alarm-routing: 'alarm.#'
+      state-queue: evo.state.queue
+      state-routing: 'state.#'
+      audit-queue: evo.audit.queue
+      audit-routing: '#'
+      dlx-exchange: evo.event.dlx
+      dlq-queue: evo.event.dlq
+      dlq-routing: 'dlq.#'
+
+evo:
+  api:
+    base-url: ${EVO_URL:https://36.134.83.184:9443}
+    client-id: ${EVO_CLIENT_ID:xiaoyuduijie}
+    client-secret: ${EVO_CLIENT_SECRET}
+    username: ${EVO_USERNAME:xiaoyu}
+    password: ${EVO_PASSWORD}
+    public-key-path: /evo-apigw/evo-oauth/1.0.0/oauth/public-key
+    token-path: /evo-apigw/evo-oauth/1.0.0/oauth/extend/token
+
+  event:
+    monitor-base-url: ${EVO_MONITOR_BASE_URL:http://47.92.80.247:8090}
+    monitor-path: ${EVO_MONITOR_PATH:/sm/report/alarm}
+    subsystem-name: ${EVO_SUBSYSTEM_NAME:bankand_alarm}
+
+logging:
+  level:
+    com.bankand: INFO
+    org.springframework.amqp: INFO
