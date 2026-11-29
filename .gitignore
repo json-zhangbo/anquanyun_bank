@@ -5,3 +5,4 @@ target/
 *.class
 *.jar
 !.mvn/wrapper/maven-wrapper.jar
+user.service
