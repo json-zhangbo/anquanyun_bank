@@ -40,6 +40,28 @@ public class DictController {
         return Result.ok(typeService.list(w));
     }
 
+    @GetMapping("/type/{id}")
+    public Object getType(@PathVariable Long id) {
+        SysDictType t = typeService.getById(id);
+        return t == null ? Result.fail("字典类型不存在") : Result.ok(t);
+    }
+
+    @GetMapping("/item/{id}")
+    public Object getItem(@PathVariable Long id) {
+        SysDictItem it = itemService.getById(id);
+        return it == null ? Result.fail("字典项不存在") : Result.ok(it);
+    }
+
+    @DeleteMapping("/type/{id}")
+    public Object deleteType(@PathVariable Long id) {
+        // 同时清理该类型下的所有明细
+        SysDictType t = typeService.getById(id);
+        if (t == null) return Result.fail("字典类型不存在");
+        itemService.remove(new QueryWrapper<SysDictItem>()
+                .eq("tenant_id", t.getTenantId()).eq("dict_code", t.getCode()));
+        return typeService.removeById(id) ? Result.ok("删除成功", null) : Result.fail("删除失败");
+    }
+
     @GetMapping("/items")
     public Object items(@RequestParam(required = false) String tenantId,
                         @RequestParam(required = false) String dictCode) {
