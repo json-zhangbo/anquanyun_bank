@@ -1,7 +1,7 @@
 package com.bankand.controller;
 
-import com.bankand.controller.EventReceiveController;
 import com.bankand.service.EvoEventService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -13,6 +13,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/evo/event")
+@ConditionalOnProperty(name = "evo.enabled", havingValue = "true", matchIfMissing = true)
 public class EvoEventController {
 
     private final EvoEventService eventService;

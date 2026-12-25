@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>消息服务接口文档</title>
+<style>
+body{font-family:-apple-system,"Microsoft YaHei",Arial,sans-serif;margin:0;background:#f5f6f8;color:#222}
+.wrap{max-width:1000px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:26px;margin:0 0 6px}
+.sub{color:#666;font-size:14px;margin-bottom:24px}
+.card{background:#fff;border:1px solid #e3e5e9;border-radius:8px;padding:18px 20px;margin-bottom:16px}
+.card h2{font-size:18px;margin:0 0 12px;color:#1a5fb4}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #eef0f2;vertical-align:top}
+th{background:#fafbfc;color:#555;width:150px}
+code{background:#f2f4f7;padding:2px 6px;border-radius:4px;font-family:Consolas,Monaco,monospace;font-size:13px}
+.method{display:inline-block;background:#16825d;color:#fff;border-radius:4px;padding:2px 8px;font-size:12px;margin-right:8px}
+.note{background:#fff8e6;border-left:4px solid #f0b400;padding:12px 16px;margin:12px 0;font-size:14px}
+a{color:#1a5fb4}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>消息服务接口文档</h1>
+<div class="sub">服务器：https://47.92.80.247　·　OpenAPI：/v3/api-docs　·　Swagger UI：/swagger-ui/index.html　·　<a href="/docs/examples/README.md">签名对拍样例（Java / Vue + 已知答案）</a>　·　<a href="/docs/examples/sign.js">前端签名 JS（Web Crypto）</a></div>
+
+<div class="note"><b>统一鉴权：</b>所有 <code>/api/**</code> 接口都必须带 <code>X-Timestamp</code>（秒级时间戳）、<code>X-Nonce</code>（随机串）、<code>X-Signature</code>（Base64 HMAC-SHA256）。签名原文 = X-Timestamp 原样字符串 + 换行 + X-Nonce + 换行 + 原始 body；GET 等无 body 请求用空串。时间偏差 ±300 秒，nonce 不可重复。签名密钥联系管理员获取；第三方推送使用各平台原有密钥，Vue 前端请携带 <code>X-Client-Id: vue</code> 使用前端专用密钥，其他客户端使用全局密钥。</div>
+
+<div class="card">
+<h2>一、第三方平台推送</h2>
+<table>
+<tr><th>地址</th><td><span class="method">POST</span><code>/api/thirdparty/push/{platform}</code></td></tr>
+<tr><th>说明</th><td>platform 为平台短码，如 <code>zlws</code>、<code>jdrc</code>。收到后签名校验、归一化入 RabbitMQ、写入 <code>thirdparty-received.log</code>。</td></tr>
+<tr><th>必带请求头</th><td><code>X-Timestamp</code>（秒级时间戳）、<code>X-Nonce</code>（随机串）、<code>X-Signature</code>（Base64 HMAC-SHA256）</td></tr>
+<tr><th>白名单免鉴权</th><td>仅 <code>zlws</code>：来源 IP 命中 <code>thirdparty.auth.platforms.zlws.whitelist-ips</code>（环境变量 <code>THIRDPARTY_WHITELIST_IPS_ZLWS</code>，默认 <code>47.107.98.138</code>，逗号分隔，支持 IPv4 / IPv6 / CIDR）时，无需签名请求头即可推送，未配置密钥也可放行；未命中仍按签名鉴权。经反向代理时仅信任可信代理（<code>THIRDPARTY_TRUSTED_PROXIES</code>）传来的 <code>X-Forwarded-For</code>。</td></tr>
+<tr><th>请求体</th><td>平台原始报文，JSON 或文本</td></tr>
+<tr><th>返回</th><td><code>{"success":true,"data":{"id":"..."}}</code>，校验失败 401</td></tr>
+<tr><th>调试</th><td><code>GET /api/thirdparty/recent</code> 查看最近 200 条</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>二、小盒子设备报文上报</h2>
+<table>
+<tr><th>地址</th><td><span class="method">POST</span><code>/api/box/push/{deviceId}</code><br><span class="method">POST</span><code>/api/box/push</code>（设备名取 <code>X-Device-Id</code> 头）</td></tr>
+<tr><th>说明</th><td>需 HMAC 签名鉴权，原始报文写入 <code>box-received.log</code>，并按 <code>box.&lt;设备ID&gt;.&lt;上报类型&gt;</code> 发布到 RabbitMQ；图片保存到 <code>/opt/aqyun/images</code>。</td></tr>
+<tr><th>请求体</th><td>JSON 或文本报文</td></tr>
+<tr><th>返回</th><td><code>{"success":true,"data":{"id":"..."}}</code></td></tr>
+<tr><th>调试</th><td><code>GET /api/box/recent</code></td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>三、小盒子图片上传</h2>
+<table>
+<tr><th>地址 1</th><td><span class="method">POST</span><code>/api/box/upload/{deviceId}</code>　multipart，字段名 <code>file</code></td></tr>
+<tr><th>地址 2</th><td><span class="method">POST</span><code>/api/box/image/{deviceId}</code>　二进制，Content-Type 为 <code>image/png</code> 等</td></tr>
+<tr><th>限制</th><td>支持 jpg/png/gif/webp/bmp，单张最大 10MB</td></tr>
+<tr><th>返回</th><td>含 <code>url</code>，如 <code>/uploads/BOX001/2026-12-15/xxx.png</code></td></tr>
+<tr><th>访问图片</th><td><code>https://47.92.80.247</code> + 返回的 url</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>四、传感器数据接入</h2>
+<table>
+<tr><th>地址</th><td><span class="method">POST</span><code>/api/ingest/{brand}</code><br><span class="method">POST</span><code>/api/ingest/{brand}/batch</code></td></tr>
+<tr><th>说明</th><td>brand 用短码 <code>zlws</code> / <code>jdrc</code>。归一化后按 <code>sensor.&lt;品牌&gt;.&lt;类型&gt;.&lt;设备&gt;</code> 入 MQ。</td></tr>
+<tr><th>请求头</th><td><code>X-Api-Key</code>（品牌配置 api-key 时必填）</td></tr>
+<tr><th>返回</th><td>含 <code>routingKey</code>、<code>messageId</code></td></tr>
+<tr><th>调试</th><td><code>GET /api/ingest/received</code></td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>五、EVO 事件</h2>
+<table>
+<tr><th>事件接收</th><td><span class="method">POST</span><code>/sm/report/alarm</code></td></tr>
+<tr><th>token</th><td><span class="method">GET</span><code>/api/evo/token</code>　<code>/api/evo/status</code></td></tr>
+<tr><th>订阅</th><td><span class="method">POST</span><code>/api/evo/event/subscribe</code>　<span class="method">DELETE</span> 同路径取消</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>六、从 MQ 拉取接收到的消息（统一入口）</h2>
+<table>
+<tr><th>地址</th><td><span class="method">GET</span><code>/api/messages/received</code></td></tr>
+<tr><th>说明</th><td>主动从 RabbitMQ 展示专用队列拉取小盒子、传感器（含第三方归一化）、EVO 事件消息，按接收时间倒序。需 HMAC 签名；Vue 前端带 <code>X-Client-Id: vue</code>。</td></tr>
+<tr><th>参数</th><td><code>type</code>：来源过滤，可选 <code>box</code> / <code>thirdparty</code> / <code>sensor</code> / <code>evo</code>（thirdparty 为 sensor 别名），默认全部；<code>limit</code>：最多拉取条数，默认 200。</td></tr>
+<tr><th>返回</th><td><code>{"success":true,"data":{"mode":"rabbitmq-receive","total":100,"limit":200,"items":[...]}}</code>；每条含 <code>source</code>、<code>sourceLabel</code>、<code>id</code>、<code>subject</code>、<code>receivedAt</code>、<code>routingKey</code>、<code>payload</code>。</td></tr>
+<tr><th>注意</th><td>拉取即消费：消息从展示队列移除，业务/归档/死信队列不受影响；round-robin 取各类消息，总数不超过 limit；队列为空时 items 为空数组。</td></tr>
+</table>
+</div>
+
+</div>
+</body>
+</html>

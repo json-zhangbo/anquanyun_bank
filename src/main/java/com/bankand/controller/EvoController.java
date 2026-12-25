@@ -1,6 +1,7 @@
 package com.bankand.controller;
 
 import com.bankand.service.EvoAuthService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -10,6 +11,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/evo")
+@ConditionalOnProperty(name = "evo.enabled", havingValue = "true", matchIfMissing = true)
 public class EvoController {
 
     private final EvoAuthService evoAuthService;

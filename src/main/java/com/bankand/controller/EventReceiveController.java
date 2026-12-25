@@ -2,6 +2,7 @@ package com.bankand.controller;
 
 import com.bankand.common.Result;
 import com.bankand.service.EvoEventPublisher;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -19,12 +20,18 @@ public class EventReceiveController {
     private final ConcurrentLinkedQueue<Map<String, Object>> received = new ConcurrentLinkedQueue<>();
     private final EvoEventPublisher publisher;
 
+    @Value("${evo.enabled:true}")
+    private boolean enabled;
+
     public EventReceiveController(EvoEventPublisher publisher) {
         this.publisher = publisher;
     }
 
     @PostMapping("${evo.event.monitor-path:/sm/report/alarm}")
     public Map<String, Object> receive(@RequestBody Map<String, Object> event) {
+        if (!enabled) {
+            return Result.ok("EVO 数据对接已关闭，事件未接收");
+        }
         received.offer(event);
         while (received.size() > 200) received.poll();
 

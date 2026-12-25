@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>消息服务日志面板</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f5f6f8; color: #1f2329;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  }
+  .topbar {
+    position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid #e5e7eb;
+    padding: 14px 24px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  }
+  .topbar h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+  .dot.up { background: #22a06b; } .dot.down { background: #d92d20; }
+  .status { font-size: 13px; color: #555; }
+  .spacer { flex: 1; }
+  .meta { font-size: 12px; color: #888; }
+  button {
+    font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 8px; cursor: pointer;
+    border: 1px solid #d0d5dd; background: #fff; color: #1f2329;
+  }
+  button.primary { background: #1f2329; color: #fff; border-color: #1f2329; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 24px 48px; }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; margin-top: 18px; }
+  .card-head {
+    padding: 12px 18px; border-bottom: 1px solid #eef0f3; display: flex; align-items: baseline; gap: 10px;
+  }
+  .card-head h2 { font-size: 15px; margin: 0; font-weight: 600; }
+  .card-head .meta { margin-left: auto; }
+  .push { padding: 12px 18px; border-bottom: 1px solid #f2f4f7; }
+  .push:last-child { border-bottom: none; }
+  .push-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: #888; }
+  .tag {
+    font-size: 12px; color: #157347; background: #e8f5ee; border-radius: 6px; padding: 1px 8px;
+  }
+  .routing { font-family: Consolas, monospace; color: #98a2b3; word-break: break-all; }
+  .body-text {
+    margin: 6px 0 0; font-family: Consolas, monospace; font-size: 12.5px; line-height: 1.6;
+    color: #344054; white-space: pre-wrap; word-break: break-all;
+  }
+  .auth { padding: 10px 18px; border-bottom: 1px solid #f2f4f7; font-size: 12.5px; color: #667085; word-break: break-all; }
+  .auth:last-child { border-bottom: none; }
+  .auth.warn { color: #d92d20; background: #fef3f2; }
+  .empty { padding: 22px 18px; font-size: 13px; color: #98a2b3; }
+  .error-banner {
+    display: none; margin-top: 16px; padding: 12px 16px; border-radius: 10px;
+    background: #fef3f2; color: #d92d20; font-size: 13px;
+  }
+  /* 令牌登录 */
+  .gate { max-width: 380px; margin: 14vh auto; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 32px; }
+  .gate h1 { font-size: 18px; margin: 0 0 8px; }
+  .gate p { font-size: 13px; color: #667085; margin: 0 0 18px; line-height: 1.7; }
+  .gate input {
+    width: 100%; font: inherit; font-size: 14px; padding: 10px 12px; margin-bottom: 14px;
+    border: 1px solid #d0d5dd; border-radius: 8px; outline: none;
+  }
+  .gate input:focus { border-color: #1f2329; }
+  .gate button { width: 100%; padding: 10px; }
+  .gate .error { color: #d92d20; font-size: 12.5px; margin-top: 10px; min-height: 18px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="gate" class="gate hidden">
+  <h1>消息服务日志面板</h1>
+  <p>请输入内部访问令牌（APP_INTERNAL_TOKEN）查看推送日志。令牌仅保存在本浏览器中。</p>
+  <input id="tokenInput" type="password" placeholder="内部访问令牌" autocomplete="off">
+  <button class="primary" id="loginBtn">进入面板</button>
+  <div class="error" id="gateError"></div>
+</div>
+
+<div id="main" class="hidden">
+  <div class="topbar">
+    <h1>消息服务日志面板</h1>
+    <span class="status"><span id="statusDot" class="dot"></span><span id="statusText">连接中…</span></span>
+    <span class="spacer"></span>
+    <span class="meta" id="serverTime"></span>
+    <button id="refreshBtn">刷新</button>
+    <button id="autoBtn" class="primary">自动刷新：开</button>
+    <button id="logoutBtn">更换令牌</button>
+  </div>
+  <div class="wrap">
+    <div class="error-banner" id="errorBanner"></div>
+    <div class="card">
+      <div class="card-head"><h2>第三方推送报文</h2><span class="meta">最新在前 · 最多 100 条</span></div>
+      <div id="pushList"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>鉴权事件</h2><span class="meta">白名单放行 / 签名失败 · 最多 50 条</span></div>
+      <div id="authList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var TOKEN_KEY = 'logview_token';
+  var token = localStorage.getItem(TOKEN_KEY) || '';
+  var auto = true, timer = null;
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function showGate(msg) {
+    document.getElementById('main').classList.add('hidden');
+    document.getElementById('gate').classList.remove('hidden');
+    document.getElementById('gateError').textContent = msg || '';
+    stopAuto();
+  }
+
+  function showMain() {
+    document.getElementById('gate').classList.add('hidden');
+    document.getElementById('main').classList.remove('hidden');
+  }
+
+  function refresh() {
+    fetch('/logs/api/overview?pushLimit=100&authLimit=50', { headers: { 'X-Internal-Token': token } })
+      .then(function (res) {
+        if (res.status === 403) { showGate('令牌不正确，请重新输入。'); return null; }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (json) {
+        if (!json) return;
+        showMain();
+        document.getElementById('errorBanner').style.display = 'none';
+        var data = json.data || {};
+        document.getElementById('statusDot').className = 'dot up';
+        document.getElementById('statusText').textContent = '服务正常';
+        document.getElementById('serverTime').textContent = '服务器时间 ' + (data.serverTime || '');
+        renderPushes(data.pushes || []);
+        renderAuth(data.authEvents || []);
+      })
+      .catch(function (e) {
+        document.getElementById('statusDot').className = 'dot down';
+        document.getElementById('statusText').textContent = '连接失败';
+        var banner = document.getElementById('errorBanner');
+        banner.style.display = 'block';
+        banner.textContent = '数据刷新失败：' + e.message + '（将自动重试）';
+      });
+  }
+
+  function renderPushes(pushes) {
+    var list = document.getElementById('pushList');
+    list.textContent = '';
+    if (!pushes.length) { list.appendChild(el('div', 'empty', '暂无推送报文')); return; }
+    pushes.forEach(function (p) {
+      var item = el('div', 'push');
+      var meta = el('div', 'push-meta');
+      meta.appendChild(el('span', null, p.time || ''));
+      if (p.platform) meta.appendChild(el('span', 'tag', p.platform));
+      meta.appendChild(el('span', 'routing', p.routingKey || ''));
+      item.appendChild(meta);
+      item.appendChild(el('pre', 'body-text', p.body || ''));
+      list.appendChild(item);
+    });
+  }
+
+  function renderAuth(events) {
+    var list = document.getElementById('authList');
+    list.textContent = '';
+    if (!events.length) { list.appendChild(el('div', 'empty', '暂无鉴权事件')); return; }
+    events.forEach(function (line) {
+      var idx = line.indexOf('[Auth]');
+      var text = idx >= 0 ? line.slice(idx) : line;
+      var t = line.match(/^(\S+)/);
+      var label = (t ? t[1].replace('T', ' ').slice(0, 19) + '  ' : '') + text;
+      list.appendChild(el('div', 'auth' + (line.indexOf('签名校验失败') >= 0 ? ' warn' : ''), label));
+    });
+  }
+
+  function startAuto() {
+    stopAuto();
+    timer = setInterval(refresh, 5000);
+  }
+  function stopAuto() {
+    if (timer) { clearInterval(timer); timer = null; }
+  }
+
+  document.getElementById('loginBtn').onclick = function () {
+    token = document.getElementById('tokenInput').value.trim();
+    localStorage.setItem(TOKEN_KEY, token);
+    refresh();
+  };
+  document.getElementById('tokenInput').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') document.getElementById('loginBtn').click();
+  });
+  document.getElementById('refreshBtn').onclick = refresh;
+  document.getElementById('autoBtn').onclick = function () {
+    auto = !auto;
+    this.textContent = '自动刷新：' + (auto ? '开' : '关');
+    this.className = auto ? 'primary' : '';
+    if (auto) startAuto(); else stopAuto();
+  };
+  document.getElementById('logoutBtn').onclick = function () {
+    localStorage.removeItem(TOKEN_KEY);
+    token = '';
+    showGate('');
+  };
+
+  if (token) { refresh(); startAuto(); } else { showGate(''); }
+  // 登录成功后再启动定时器：每次成功刷新时确保自动刷新开启
+  setInterval(function () {
+    if (auto && !timer && !document.getElementById('main').classList.contains('hidden')) startAuto();
+  }, 1000);
+})();
+</script>
+</body>
+</html>

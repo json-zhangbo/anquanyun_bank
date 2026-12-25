@@ -2,10 +2,10 @@ spring:
   application:
     name: message
   rabbitmq:
-    host: ${RABBITMQ_HOST:47.92.80.247}
+    host: ${RABBITMQ_HOST:127.0.0.1}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:aqadmin}
-    password: ${RABBITMQ_PASSWORD}
+    password: ${RABBITMQ_PASSWORD:AqRb_eq6xsbcti7}
     virtual-host: ${RABBITMQ_VHOST:/}
     connection-timeout: 15000
     listener:
@@ -23,15 +23,18 @@ spring:
         enabled: true
         initial-interval: 1000
         max-attempts: 3
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
 
 server:
   port: ${SERVER_PORT:8090}
+  # 注意：SERVER_PORT 与下方 LOG_DIR / BOX_UPLOAD_DIR 等均可在 yml 直接改默认值；
+  # 若同时存在同名环境变量，环境变量优先。为避免混淆，部署脚本不再注入这些环境变量。
 
 app:
   rabbitmq:
-    exchange: bankand.exchange
-    queue: bankand.queue
-    routing-key: bankand.routing
     evo:
       exchange: evo.event.exchange
       alarm-queue: evo.alarm.queue
@@ -43,14 +46,92 @@ app:
       dlx-exchange: evo.event.dlx
       dlq-queue: evo.event.dlq
       dlq-routing: 'dlq.#'
+  auth:
+    enabled: true
+    secret: ${APP_API_SECRET:4dd2ed4d896a4660aa1b09fe637a1468}
+    web-secret: ${APP_WEB_SECRET:fa0e7bbf1aae4e389e74c9da8cca2e4c}
+    web-client-id: vue
+    timestamp-tolerance-seconds: 300
+    nonce-cache-seconds: 300
+  # 内部接口（/internal/platform-accounts/**）与网页日志面板（/logs/api/**）的访问令牌；
+  # 留空时仅允许本机访问。页面入口 /logs/index.html，在页面中输入该令牌即可查看日志。
+  internal-token: ${APP_INTERNAL_TOKEN:tklog-3f8a1c9e27b4d6a5}
+
+platform:
+  accounts:
+    zlws:
+      name: 智联卫士
+      username: ${ZLWS_USERNAME:zl-api-d88}
+      password: ${ZLWS_PASSWORD:123456}
+      base-url: ${ZLWS_BASE_URL:https://admin.zhilianweishi.com/}
+      password-change-url: https://admin.zhilianweishi.com/
+      note: 初始密码，登录后请到“个人信息”修改密码
+    jdrc:
+      name: 建大仁科
+      username: ${JDRC_USERNAME:h261207aqpt}
+      password: ${JDRC_PASSWORD:h261207aqpt}
+      base-url: ${JDRC_BASE_URL:http://www.0531yun.com/}
+
+sensor:
+  mq:
+    exchange: sensor.data.exchange
+    queue: sensor.data.queue
+    archive-queue: sensor.archive.queue
+    dlx-exchange: sensor.dlx
+    dlq-queue: sensor.dlq
+    dlq-routing: sensor.dlq
+    routing-prefix: sensor
+    message-ttl-ms: 300000
+    # routing key 第 2/3 段：中文名 -> ASCII 短码
+    # 用 List 而非 Map：Spring Boot 配置绑定不支持中文 Map key
+    brand-mappings:
+      - name: 智联卫士
+        code: zlws
+      - name: 建大仁川
+        code: jdrc
+    sensor-type-mappings:
+      - name: 电流传感器
+        code: current
+      - name: 控烟报警器
+        code: smoke-control
+      - name: 智能烟感
+        code: smoke
+      - name: 智能温湿度传感器
+        code: temp-humidity
+      - name: 智能水浸报警器
+        code: water-leak
+      # 智联卫士报警报文 data.content 的原样取值
+      - name: 安防报警，水浸报警
+        code: water-leak
+    # 品牌字段映射：key 为短码；路径是点分 JSON 路径；未匹配时按常见中英文键名递归猜测
+    brands:
+      zlws:
+        name: 智联卫士
+        api-key: ${SENSOR_API_KEY_ZLWS:}
+        # 智联卫士实际报文：{"data":{"serialNumber":"...","deviceId":...,"content":"安防报警，水浸报警"},"event":"alarm","timeStamp":"毫秒字符串"}
+        device-id-path: data.deviceId
+        sensor-type-path: data.content
+        value-path: data.content
+        unit-path: data.unit
+        timestamp-path: timeStamp
+      jdrc:
+        name: 建大仁川
+        api-key: ${SENSOR_API_KEY_JDRC:}
+        device-id-path: deviceId
+        sensor-type-path: deviceType
+        value-path: value
+        unit-path: unit
+        timestamp-path: timestamp
 
 evo:
+  # 总开关：false 时关闭 EVO 平台数据对接（关闭回调接收、MQ 消费、订阅/token 接口）。改回 true 即恢复。
+  enabled: false
   api:
     base-url: ${EVO_URL:https://36.134.83.184:9443}
     client-id: ${EVO_CLIENT_ID:xiaoyuduijie}
-    client-secret: ${EVO_CLIENT_SECRET}
+    client-secret: ${EVO_CLIENT_SECRET:c60bb1cc-0973-451d-9d7a-ea8800e13d0e}
     username: ${EVO_USERNAME:xiaoyu}
-    password: ${EVO_PASSWORD}
+    password: ${EVO_PASSWORD:}
     public-key-path: /evo-apigw/evo-oauth/1.0.0/oauth/public-key
     token-path: /evo-apigw/evo-oauth/1.0.0/oauth/extend/token
 
@@ -59,7 +140,48 @@ evo:
     monitor-path: ${EVO_MONITOR_PATH:/sm/report/alarm}
     subsystem-name: ${EVO_SUBSYSTEM_NAME:bankand_alarm}
 
+box:
+  mq:
+    exchange: box.data.exchange
+    queue: box.data.queue
+    archive-queue: box.archive.queue
+    routing-prefix: box
+    dlx-exchange: box.dlx
+    dlq-queue: box.dlq
+    dlq-routing: box.dlq
+    message-ttl-ms: 300000
+  upload:
+    dir: ${BOX_UPLOAD_DIR:/opt/aqyun/images}
+    url-prefix: /uploads/
+    max-size-mb: 10
+
+# 展示接口专用队列：绑定各业务 exchange 复制一份消息，供 /api/messages/received 主动拉取
+message:
+  display:
+    box-queue: message.display.box.queue
+    sensor-queue: message.display.sensor.queue
+    evo-queue: message.display.evo.queue
+    message-ttl-ms: 600000
+    max-length: 10000
+
+thirdparty:
+  auth:
+    enabled: true
+    timestamp-tolerance-seconds: 300
+    nonce-cache-seconds: 300
+    # 可信反向代理 IP / CIDR；仅这些来源的 X-Forwarded-For 会被采用
+    trusted-proxies: ${THIRDPARTY_TRUSTED_PROXIES:127.0.0.1,::1}
+    platforms:
+      zlws:
+        secret: ${THIRDPARTY_SECRET_ZLWS:85ce188345bd490fb7ba6834500d1541}
+        # 智联卫士推送来源 IP 白名单，支持逗号分隔的 IPv4 / IPv6 / CIDR；留空则全部需要签名
+        whitelist-ips: ${THIRDPARTY_WHITELIST_IPS_ZLWS:47.107.98.138}
+      jdrc:
+        secret: ${THIRDPARTY_SECRET_JDRC:06d2a059c8f045b3b6bbe7d9f40e21b0}
+
 logging:
   level:
     com.bankand: INFO
     org.springframework.amqp: INFO
+  file:
+    path: ${LOG_DIR:/opt/message/logs}
